@@ -1,0 +1,15 @@
+# Development-only files stay out of the Composer package (git archive, and
+# with it the Packistry and Packagist dist, skips export-ignore paths).
+
+# The CI and the tool configuration it reads.
+/.github export-ignore
+/phpcs.xml.dist export-ignore
+/phpstan.neon.dist export-ignore
+/phpunit.xml.dist export-ignore
+
+# The tests.
+/Tests export-ignore
+
+# Repository tooling.
+/.gitattributes export-ignore
+/.gitignore export-ignore
