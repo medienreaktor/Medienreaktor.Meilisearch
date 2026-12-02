@@ -8,6 +8,10 @@
 #   PHP extensions    ext-* in composer.json, plus CI_PHP_EXTENSIONS in .env
 #   PHPStan, phpcs    run once Classes/ holds a PHP file
 #   functional suite  runs once Tests/Functional/ holds a PHP file
+#   Behat suite       runs once Tests/Behavior/behat.yml.dist exists, on every
+#                     Neos minor of NEOS_VERSIONS that neos/neos admits
+#   migrations        checked against the entities once Migrations/Mysql/
+#                     holds a PHP file, in the Behat suite's distribution
 #   frontends         every package.json at the root or in Resources/Private/*/
 name: CI
 
@@ -44,6 +48,15 @@ env:
   # those its require.php admits. Extend it here when PHP releases a new minor.
   PHP_VERSIONS: 8.1 8.2 8.3 8.4 8.5
 
+  # The Neos minors this template knows, oldest first. The Behat suite runs on
+  # each that neos/neos (or neos/flow) in require admits, from the package's floor
+  # to its ceiling. Extend it here when Neos releases a new minor.
+  NEOS_VERSIONS: 9.0 9.1 9.2
+
+  # The PHP the Behat suite runs on, for every Neos minor: what the projects run.
+  # Its deprecations are errors under Behat, which an older PHP would not show.
+  BEHAT_PHP: '8.4'
+
 # Third-party actions are pinned by commit SHA, because a tag can be moved onto
 # different code after review; GitHub's own actions/* by major. Dependabot keeps
 # both current.
@@ -67,37 +80,48 @@ jobs:
       code: ${{ steps.contents.outputs.code }}
       functional: ${{ steps.contents.outputs.functional }}
       frontends: ${{ steps.contents.outputs.frontends }}
+      behavioral: ${{ steps.behat.outputs.behavioral }}
+      neos: ${{ steps.behat.outputs.neos }}
+      behat-require: ${{ steps.behat.outputs.require }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # require.php is matched with Composer's own constraint parser, which ships
-      # inside the composer phar of the runner image, so `^8.2`, `>=8.3` and
-      # `~8.3.0 || >=8.5` mean exactly what they mean to Composer. The oldest
-      # admitted version is the floor: lint runs there, and the matrix pairs it
-      # with the lowest dependencies and every admitted version with the highest.
-      - name: Read PHP versions and extensions
-        id: php
+      # A constraint is matched with Composer's own parser, which ships inside the
+      # composer phar of the runner image, so `^8.2`, `>=8.3` and `~8.3.0 || >=8.5`
+      # mean exactly what they mean to Composer. A listed minor counts when the
+      # constraint admits its first or a late patch. Prints the admitted minors as
+      # a JSON list, oldest first.
+      - name: Prepare the constraint matcher
         run: |
-          set -euo pipefail
           cat > "$RUNNER_TEMP/versions.php" <<'PHP'
           <?php
           Phar::loadPhar(getenv('COMPOSER_PHAR'), 'composer.phar');
           require 'phar://composer.phar/vendor/autoload.php';
-          $constraint = json_decode(file_get_contents('composer.json'), true)['require']['php'] ?? '*';
-          $versions = array_values(array_filter(
-              preg_split('/\s+/', trim(getenv('PHP_VERSIONS'))),
+          [, $constraint, $known] = $argv;
+          echo json_encode(array_values(array_filter(
+              preg_split('/\s+/', trim($known)),
               fn ($v) => Composer\Semver\Semver::satisfies("$v.0", $constraint)
                   || Composer\Semver\Semver::satisfies("$v.99", $constraint),
-          ));
-          if ($versions === []) {
-              fwrite(STDERR, "require.php \"$constraint\" admits none of PHP_VERSIONS.\n");
-              exit(1);
-          }
-          echo json_encode(['constraint' => $constraint, 'versions' => $versions]);
+          )));
           PHP
-          info=$(COMPOSER_PHAR="$(command -v composer)" php "$RUNNER_TEMP/versions.php")
+          echo "COMPOSER_PHAR=$(command -v composer)" >> "$GITHUB_ENV"
+
+      # The oldest admitted version is the floor: lint runs there, and the matrix
+      # pairs it with the lowest dependencies and every admitted version with the
+      # highest.
+      - name: Read PHP versions and extensions
+        id: php
+        run: |
+          set -euo pipefail
+          constraint=$(jq -r '.require.php // "*"' composer.json)
+          versions=$(php "$RUNNER_TEMP/versions.php" "$constraint" "$PHP_VERSIONS")
+          if [ "$versions" = "[]" ]; then
+            echo "::error::require.php \"$constraint\" admits none of PHP_VERSIONS ($PHP_VERSIONS)."
+            exit 1
+          fi
+          info=$(jq -c --arg constraint "$constraint" '{constraint: $constraint, versions: .}' <<<"$versions")
           floor=$(jq -r '.versions[0]' <<<"$info")
           newest=$(jq -r '.versions[-1]' <<<"$info")
           matrix=$(jq -c '{include: ([{php: .versions[0], deps: "lowest"}] + [.versions[] | {php: ., deps: "highest"}])}' <<<"$info")
@@ -136,6 +160,41 @@ jobs:
             echo "frontends=$frontends"
           } >> "$GITHUB_OUTPUT"
           echo "PHP in Classes/: ${{ hashFiles('Classes/**/*.php') != '' }}; functional tests: ${{ hashFiles('Tests/Functional/**/*.php') != '' }}; frontends: $frontends"
+
+      # The Behat suite's Neos minors are those of NEOS_VERSIONS that neos/neos (or
+      # neos/flow) in require admits. What the suite needs besides Neos is the
+      # package's own require-dev: every neos/* entry goes into the distribution.
+      - name: Read the Behat suite
+        id: behat
+        run: |
+          set -euo pipefail
+          if [ ! -f Tests/Behavior/behat.yml.dist ]; then
+            echo "behavioral=false" >> "$GITHUB_OUTPUT"
+            echo "No Behat suite (Tests/Behavior/behat.yml.dist)."
+            exit 0
+          fi
+          neos=$(jq -r '.require["neos/neos"] // .require["neos/flow"] // empty' composer.json)
+          if [ -z "$neos" ]; then
+            echo "::error::A Behat suite needs neos/neos or neos/flow in require; none is there."
+            exit 1
+          fi
+          minors=$(php "$RUNNER_TEMP/versions.php" "$neos" "$NEOS_VERSIONS")
+          if [ "$minors" = "[]" ]; then
+            echo "::error::\"$neos\" admits none of NEOS_VERSIONS ($NEOS_VERSIONS)."
+            exit 1
+          fi
+          php=$(jq -r '.require.php // "*"' composer.json)
+          if [ "$(php "$RUNNER_TEMP/versions.php" "$php" "$BEHAT_PHP")" = "[]" ]; then
+            echo "::error::The Behat suite runs on PHP $BEHAT_PHP, which require.php \"$php\" does not admit."
+            exit 1
+          fi
+          require=$(jq -c '[(.["require-dev"] // {}) | to_entries[] | select(.key | startswith("neos/")) | "\(.key):\(.value)"]' composer.json)
+          echo "neos/neos $neos: Neos $minors on PHP $BEHAT_PHP; require-dev $require"
+          {
+            echo "behavioral=true"
+            echo "neos=$minors"
+            echo "require=$require"
+          } >> "$GITHUB_OUTPUT"
 
   # Once, on the floor with the newest dependencies: neither the coding standard
   # nor the analysis varies by interpreter. No PHPStan baseline: every reported
@@ -228,8 +287,8 @@ jobs:
 
   # Tests that extend Flow's FunctionalTestCase need a whole Neos: the package is
   # installed into Neos' base distribution, in the newest release its own
-  # neos/neos (or neos/flow) constraint admits, as a copy rather than a symlink
-  # so Flow finds it under Packages/ like any installed package. Newest Neos on
+  # neos/neos (or neos/flow) constraint admits, as the checkout itself, symlinked
+  # in as a local checkout is in development. Newest Neos on
   # the newest admitted PHP, the corner the test matrix's last cell also covers:
   # the floor PHP may be older than the newest Neos supports.
   functional:
@@ -282,7 +341,7 @@ jobs:
           composer create-project --no-install --no-scripts --no-interaction neos/neos-base-distribution dist "$neos"
           cd dist
           composer config --no-plugins allow-plugins.neos/composer-plugin true
-          composer config repositories.package '{ "type": "path", "url": "../package", "options": { "symlink": false } }'
+          composer config repositories.package '{ "type": "path", "url": "../package", "options": { "symlink": true } }'
           composer require --no-update --no-interaction "$name:@dev"
           echo "PACKAGE_NAME=$name" >> "$GITHUB_ENV"
 
@@ -325,6 +384,178 @@ jobs:
         if: ${{ failure() }}
         working-directory: dist
         run: |
+          for file in Data/Logs/*.log Data/Logs/Exceptions/*; do
+            [ -f "$file" ] || continue
+            echo "::group::$file"
+            tail -n 200 "$file"
+            echo "::endgroup::"
+          done
+
+  # The Behat suite in a whole Neos application, once per Neos minor from the
+  # package's floor to its ceiling, all on BEHAT_PHP. It runs from the
+  # distribution's root, as Neos runs its own suites, with the package's
+  # Tests/Behavior/behat.yml.dist; the package provides the scenarios and their
+  # FeatureContext, nothing else. The package is the checkout itself, symlinked
+  # in as a local checkout is in development, so what .gitattributes keeps out of
+  # a release is there too. Where the package has migrations, they are checked
+  # against its entities in the database the scenarios ran on.
+  behavioral:
+    name: Behat (Neos ${{ matrix.neos }})
+    needs: detect
+    if: needs.detect.outputs.behavioral == 'true'
+    runs-on: ${{ github.event.repository.private && 'hetzner' || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        neos: ${{ fromJSON(needs.detect.outputs.neos) }}
+
+    # The content repository needs MariaDB or MySQL.
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: flow_behat
+          MARIADB_USER: flow
+          MARIADB_PASSWORD: flow
+          MARIADB_RANDOM_ROOT_PASSWORD: '1'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          path: package
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ env.BEHAT_PHP }}
+          extensions: ${{ needs.detect.outputs.extensions }}
+          ini-values: memory_limit=-1
+          tools: composer:v2
+          coverage: none
+
+      # The base distribution of the minor pins Neos to it; neos/behat and the
+      # content repository test suite follow it. The package's other neos/*
+      # require-dev entries come with the package's own constraints. Packistry
+      # for private repositories, which alone see its token.
+      - name: Prepare Neos distribution
+        env:
+          NEOS: ${{ matrix.neos }}
+          REQUIRE: ${{ needs.detect.outputs.behat-require }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          name=$(jq -r .name package/composer.json)
+          git clone --depth 1 --branch "$NEOS" https://github.com/neos/neos-base-distribution.git dist
+          cd dist
+          composer config --no-plugins allow-plugins.neos/composer-plugin true
+          if [ "$PRIVATE" = "true" ]; then
+            composer config repositories.packistry composer https://packistry.medienreaktor.de
+          fi
+          composer config repositories.package '{ "type": "path", "url": "../package", "options": { "symlink": true } }'
+          composer require --no-update --no-interaction "$name:@dev"
+          # What the distribution already requires keeps the distribution's constraint.
+          mapfile -t extra < <(jq -r --slurpfile dist composer.json '
+            ($dist[0] | (.require // {}) + (.["require-dev"] // {}) | keys) as $known
+            | .[] | select(test("^neos/(behat|contentrepository-testsuite):") | not)
+            | select((split(":")[0]) as $name | $known | index($name) | not)' <<<"$REQUIRE")
+          composer require --dev --no-update --no-interaction "neos/behat:~$NEOS.0" "neos/contentrepository-testsuite:~$NEOS.0" "${extra[@]}"
+          echo "PACKAGE_NAME=$name" >> "$GITHUB_ENV"
+
+      # Flow's Testing context switches persistence to SQLite, which the content
+      # graph refuses, so Testing/Behat names MariaDB. 127.0.0.1, not localhost:
+      # pdo_mysql takes localhost for the Unix socket.
+      - name: Configure the database
+        run: |
+          mkdir -p dist/Configuration/Testing/Behat
+          cat > dist/Configuration/Testing/Behat/Settings.yaml <<'YAML'
+          Neos:
+            Flow:
+              persistence:
+                backendOptions:
+                  driver: pdo_mysql
+                  host: 127.0.0.1
+                  dbname: flow_behat
+                  user: flow
+                  password: flow
+                  charset: utf8mb4
+          YAML
+
+      - name: Install dependencies
+        working-directory: dist
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Show resolved dependency versions
+        working-directory: dist
+        run: composer show --direct
+
+      # The symlink Composer put under Packages/, named after the package key.
+      # Composer itself reports the checkout the symlink points to.
+      - name: Find the package
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          checkout=$(realpath ../package)
+          for dir in Packages/*/*; do
+            if [ -L "$dir" ] && [ "$(realpath "$dir")" = "$checkout" ]; then
+              echo "PACKAGE_DIR=$dir" >> "$GITHUB_ENV"
+              echo "$PACKAGE_NAME is $dir"
+              exit 0
+            fi
+          done
+          echo "::error::$PACKAGE_NAME is not symlinked under Packages/."
+          exit 1
+
+      - name: Run Tests (Behat)
+        working-directory: dist
+        env:
+          FLOW_CONTEXT: Testing/Behat
+        run: |
+          set -euo pipefail
+          ./flow doctrine:migrate --quiet
+          bin/behat -f progress -c "$PACKAGE_DIR/Tests/Behavior/behat.yml.dist"
+
+      # The scenarios ran on the schema the migrations built. Flow's own generator
+      # says whether the entities declare anything they did not build: "No changes
+      # detected", or the migration it would write. Only the package's own tables:
+      # Flow names them after the package key, which is the name of the directory
+      # the package is installed into; the Testing context's own fixtures would
+      # show up otherwise.
+      - name: Check the migrations against the entities
+        if: hashFiles('package/Migrations/Mysql/*.php') != ''
+        working-directory: dist
+        env:
+          FLOW_CONTEXT: Testing/Behat
+        run: |
+          set -uo pipefail
+          key=$(basename "$PACKAGE_DIR")
+          prefix=$(tr '[:upper:].' '[:lower:]_' <<<"$key")_
+          echo "Tables of $key: $prefix*"
+          # A prefix the migrations never use would compare nothing and pass.
+          if ! grep -qi "CREATE TABLE [^a-z0-9_]*${prefix}" ../package/Migrations/Mysql/*.php; then
+            echo "::error::No migration in Migrations/Mysql/ creates a table starting with $prefix."
+            exit 1
+          fi
+          output=$(./flow doctrine:migrationgenerate --filter-expression "/^${prefix}/" < /dev/null 2>&1)
+          echo "$output"
+          grep -q 'No changes detected' <<<"$output"
+
+      # No working-directory: when the job fails before the distribution is cloned
+      # (a service that does not start), dist does not exist and the step would add
+      # a second, misleading error.
+      - name: Show logs on failure
+        if: ${{ failure() }}
+        run: |
+          [ -d dist ] || { echo "No distribution, no logs."; exit 0; }
+          cd dist
           for file in Data/Logs/*.log Data/Logs/Exceptions/*; do
             [ -f "$file" ] || continue
             echo "::group::$file"
