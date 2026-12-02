@@ -102,7 +102,7 @@ class NodeIndexerUriTest extends TestCase
             new PropertyCollection(SerializedPropertyValues::createEmpty(), new PropertyConverter(new Serializer())),
             null,
             NodeTags::createEmpty(),
-            Timestamps::create(new \DateTimeImmutable(), new \DateTimeImmutable(), null, null),
+            Timestamps::create(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), new \DateTimeImmutable('now', new \DateTimeZone('UTC')), null, null),
             VisibilityConstraints::createEmpty()
         );
     }
