@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.3] - 2026-12-02
+
 ### Changed
 
 - The Composer package leaves out the tests, the CI and the configuration of the
@@ -23,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `nodeindex:build` and `nodeindex:rebuild` fail with a message saying what is missing
   when the content repository has no live workspace or no sites root, instead of
   a warning about a property read on null followed by a `TypeError`.
+- An index class configured for `IndexInterface` that does not implement it is reported
+  by name, instead of failing with a `TypeError` on its first use.
 
 ## [3.2.2] - 2026-11-24
 
@@ -266,7 +270,8 @@ are filled correctly, and thumbnail URIs are stable.
 - `search.fulltext.excludeChildren` on a node type skips its subtree when building
   the fulltext (released as the untracked tag 2.9.0).
 
-[Unreleased]: https://github.com/medienreaktor/Medienreaktor.Meilisearch/compare/3.2.2...HEAD
+[Unreleased]: https://github.com/medienreaktor/Medienreaktor.Meilisearch/compare/3.2.3...HEAD
+[3.2.3]: https://github.com/medienreaktor/Medienreaktor.Meilisearch/compare/3.2.2...3.2.3
 [3.2.2]: https://github.com/medienreaktor/Medienreaktor.Meilisearch/compare/3.2.1...3.2.2
 [3.2.1]: https://github.com/medienreaktor/Medienreaktor.Meilisearch/compare/3.2.0...3.2.1
 [3.2.0]: https://github.com/medienreaktor/Medienreaktor.Meilisearch/compare/3.1.0...3.2.0
