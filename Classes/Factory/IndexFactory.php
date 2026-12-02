@@ -50,7 +50,11 @@ class IndexFactory
         $instanceIdentifier = md5($indexName . '#' . $indexType);
 
         if (!isset($this->searchIndexInstances[$instanceIdentifier])) {
-            $this->searchIndexInstances[$instanceIdentifier] = new $indexType($indexName);
+            $index = new $indexType($indexName);
+            if (!$index instanceof IndexInterface) {
+                throw new Exception(sprintf('%s does not implement %s.', $indexType, IndexInterface::class), 1764694800);
+            }
+            $this->searchIndexInstances[$instanceIdentifier] = $index;
         }
 
         return $this->searchIndexInstances[$instanceIdentifier];
