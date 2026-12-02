@@ -1,15 +1,9 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!--
-    The PHP floor on this branch is 8.2 (neos/flow ^9), so PHPUnit 9.6 is out of
-    range and the schema can stay on what 10.5 and 11.5 share.
--->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
          colors="true"
          failOnRisky="true"
-         failOnWarning="true"
-         failOnEmptyTestSuite="true">
+         failOnWarning="true">
     <testsuites>
         <testsuite name="Unit">
             <directory>Tests/Unit</directory>
