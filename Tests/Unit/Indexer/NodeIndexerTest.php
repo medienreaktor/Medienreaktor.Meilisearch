@@ -79,7 +79,7 @@ class NodeIndexerTest extends TestCase
 
     public function testADocumentNodeCarriesItsUri(): void
     {
-        $nodeLinkService = $this->createMock(NodeLinkService::class);
+        $nodeLinkService = $this->createStub(NodeLinkService::class);
         $nodeLinkService->method('getNodeUri')->willReturn(new Uri('https://example.com/page'));
 
         $document = $this->indexer([], nodeLinkService: $nodeLinkService)->extractDocument($this->createNode('Vendor.Site:Document.Page'));
@@ -195,7 +195,7 @@ class NodeIndexerTest extends TestCase
             new PropertyCollection(SerializedPropertyValues::createEmpty(), new PropertyConverter(new Serializer())),
             null,
             NodeTags::createEmpty(),
-            Timestamps::create(new \DateTimeImmutable(), new \DateTimeImmutable(), null, null),
+            Timestamps::create(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), new \DateTimeImmutable('now', new \DateTimeZone('UTC')), null, null),
             VisibilityConstraints::createEmpty()
         );
     }

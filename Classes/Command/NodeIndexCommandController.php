@@ -151,15 +151,14 @@ class NodeIndexCommandController extends CommandController
         }
 
         $contentRepositoryId = ContentRepositoryId::fromString('default');
-        $contentRepository = $this->contentRepositoryRegistry->get($contentRepositoryId);
-        $workspace = $contentRepository->findWorkspaceByName(WorkspaceName::forLive());
+        $workspaceName = $this->liveWorkspaceName($contentRepositoryId);
 
         // Taken before indexing, so that what changes while this runs is caught up later.
         $startPosition = $this->indexCatchUpService->head($contentRepositoryId);
-        $this->output->progressStart($this->progressMax($contentRepositoryId, $workspace->workspaceName, $limit));
+        $this->output->progressStart($this->progressMax($contentRepositoryId, $workspaceName, $limit));
         $this->indexedNodes = $this->workspaceIndexer->index(
             $contentRepositoryId,
-            $workspace->workspaceName,
+            $workspaceName,
             limit: $limit,
             singleCallback: $this->progressCallback(null)
         );
@@ -197,17 +196,16 @@ class NodeIndexCommandController extends CommandController
     {
         $startTime = microtime(true);
         $contentRepositoryId = ContentRepositoryId::fromString('default');
-        $contentRepository = $this->contentRepositoryRegistry->get($contentRepositoryId);
-        $workspace = $contentRepository->findWorkspaceByName(WorkspaceName::forLive());
+        $workspaceName = $this->liveWorkspaceName($contentRepositoryId);
 
         $buildIndexName = $this->indexClient->createBuildIndex();
         // Taken before indexing, so that what changes while this runs is caught up later.
         $startPosition = $this->indexCatchUpService->head($contentRepositoryId);
-        $this->output->progressStart($this->progressMax($contentRepositoryId, $workspace->workspaceName, $limit));
+        $this->output->progressStart($this->progressMax($contentRepositoryId, $workspaceName, $limit));
         try {
             $this->indexedNodes = $this->workspaceIndexer->index(
                 $contentRepositoryId,
-                $workspace->workspaceName,
+                $workspaceName,
                 limit: $limit,
                 singleCallback: $this->progressCallback($buildIndexName),
                 skipRemoval: $skipRemoval,
@@ -293,6 +291,22 @@ class NodeIndexCommandController extends CommandController
             $this->subgraphCachePool->reset(false);
             gc_collect_cycles();
         };
+    }
+
+    /**
+     * The live workspace's name, after making sure the content repository has one:
+     * without it there is nothing to index, and the build would fail further in.
+     *
+     * @throws Exception
+     */
+    protected function liveWorkspaceName(ContentRepositoryId $contentRepositoryId): WorkspaceName
+    {
+        $workspace = $this->contentRepositoryRegistry->get($contentRepositoryId)
+            ->findWorkspaceByName(WorkspaceName::forLive());
+        if ($workspace === null) {
+            throw new Exception(sprintf('Content repository "%s" has no live workspace. Run ./flow cr:setup first.', $contentRepositoryId->value), 1764697200);
+        }
+        return $workspace->workspaceName;
     }
 
     /**

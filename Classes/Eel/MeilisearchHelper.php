@@ -28,13 +28,13 @@ class MeilisearchHelper implements ProtectedContextAwareInterface
 
     /**
      * @Flow\InjectConfiguration(path="client", package="Medienreaktor.Meilisearch")
-     * @var array
+     * @var array<string, mixed>
      */
     protected $clientSettings = [];
 
     /**
      * @Flow\InjectConfiguration(path="tenantToken", package="Medienreaktor.Meilisearch")
-     * @var array
+     * @var array<string, mixed>
      */
     protected $tenantTokenSettings = [];
 

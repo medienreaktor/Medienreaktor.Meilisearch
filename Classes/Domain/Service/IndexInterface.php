@@ -44,14 +44,14 @@ interface IndexInterface
     public function deleteBuildIndex(string $buildIndexName): void;
 
     /**
-     * @param array $documents Documents to add to the index
+     * @param array<array<string, mixed>> $documents Documents to add to the index
      * @param string|null $targetIndexName Write to this index instead of the live one
      * @return void
      */
     public function addDocuments(array $documents, ?string $targetIndexName = null): void;
 
     /**
-     * @param array $documents Documents to delete from the index
+     * @param array<int|string> $documents Ids of the documents to delete from the index
      * @param string|null $targetIndexName Delete from this index instead of the live one
      * @return void
      */
@@ -116,7 +116,7 @@ interface IndexInterface
      * Perform a search.
      *
      * @param string $query
-     * @param array $parameters Meilisearch search parameters; a list of filter clauses is joined with AND
+     * @param array<string, mixed> $parameters Meilisearch search parameters; a list of filter clauses is joined with AND
      * @return SearchResult
      */
     public function search(string $query, array $parameters): SearchResult;

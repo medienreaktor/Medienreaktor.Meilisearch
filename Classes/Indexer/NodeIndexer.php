@@ -121,7 +121,10 @@ class NodeIndexer extends AbstractNodeIndexer implements BulkNodeIndexerInterfac
         return NeosVisibilityConstraints::excludeRemoved()->merge(NeosVisibilityConstraints::excludeDisabled());
     }
 
-    public function initializeObject($cause)
+    /**
+     * @param int $cause Creation cause
+     */
+    public function initializeObject($cause): void
     {
         parent::initializeObject($cause);
         putenv('FLOW_REWRITEURLS=1');
@@ -608,6 +611,10 @@ class NodeIndexer extends AbstractNodeIndexer implements BulkNodeIndexerInterfac
         return $contentRepository->getNodeTypeManager()->getNodeType($node->nodeTypeName);
     }
 
+    /**
+     * @param array<string, mixed> $fulltext
+     * @return array<string, mixed>
+     */
     protected function truncateFulltext(array $fulltext): array
     {
         foreach ($fulltext as $key => $value) {
@@ -620,6 +627,10 @@ class NodeIndexer extends AbstractNodeIndexer implements BulkNodeIndexerInterfac
         return $fulltext;
     }
 
+    /**
+     * @param array<mixed> $fulltextData
+     * @return array<string, mixed>
+     */
     protected function extractPropertiesAndFulltext(?Node $node, array &$fulltextData, ?\Closure $nonIndexedPropertyErrorHandler = null): array
     {
         if ($node === null) {
@@ -642,6 +653,9 @@ class NodeIndexer extends AbstractNodeIndexer implements BulkNodeIndexerInterfac
     }
 
 
+    /**
+     * @param array<mixed> $fulltextData
+     */
     protected function enrichWithFulltextForContentNodes(Node $node, array &$fulltextData, FindChildNodesFilter $filter): void
     {
         $contentRepository = $this->contentRepositoryRegistry->get($node->contentRepositoryId);

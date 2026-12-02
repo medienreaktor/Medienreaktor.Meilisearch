@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Composer package leaves out the tests, the CI and the configuration of the
   development tools.
 
+### Fixed
+
+- `count()`, `totalHits()` and `totalPages()` of the query builder fail with a message
+  naming the method to use instead when they are called in the pagination mode they
+  have no answer for: `count()` on a query with `page()`/`hitsPerPage()`, the other
+  two on one without. They failed with a `TypeError`.
+- `nodeindex:build` and `nodeindex:rebuild` fail with a message saying what is missing
+  when the content repository has no live workspace or no sites root, instead of
+  a warning about a property read on null followed by a `TypeError`.
+
 ## [3.2.2] - 2026-11-24
 
 ### Fixed

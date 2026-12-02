@@ -19,10 +19,12 @@ use Neos\ContentRepository\Core\ContentRepository;
 use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
 use Neos\ContentRepository\Core\NodeType\NodeType;
 use Neos\ContentRepository\Core\NodeType\NodeTypeNames;
+use Neos\ContentRepository\Core\Projection\ContentGraph\ContentGraphInterface;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\CountDescendantNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\NodeType\NodeTypeCriteria;
 use Neos\ContentRepository\Core\SharedModel\ContentRepository\ContentRepositoryId;
+use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\ContentRepository\Search\Indexer\NodeIndexingManager;
 use Neos\ContentRepositoryRegistry\ContentRepositoryRegistry;
@@ -102,17 +104,36 @@ final class WorkspaceIndexer
             : $dimensionSpacePoints;
 
         $contentGraph = $contentRepository->getContentGraph($workspaceName);
-        $rootNodeAggregate = $contentGraph->findRootNodeAggregateByType(NodeTypeNameFactory::forSites());
+        $rootNodeAggregateId = $this->sitesRootNodeAggregateId($contentGraph, $contentRepositoryId, $workspaceName);
 
         $rootNodeTypeCriteria = $this->fulltextRootNodeTypeCriteria($contentRepository);
         $total = 0;
         foreach ($dimensionSpacePoints as $dimensionSpacePoint) {
             $subgraph = $contentGraph->getSubgraph($dimensionSpacePoint, NodeIndexer::visibilityConstraints());
-            $total += $subgraph->countDescendantNodes($rootNodeAggregate->nodeAggregateId, CountDescendantNodesFilter::create(nodeTypes: $rootNodeTypeCriteria));
+            $total += $subgraph->countDescendantNodes($rootNodeAggregateId, CountDescendantNodesFilter::create(nodeTypes: $rootNodeTypeCriteria));
             // The sites root itself is visited before the descendants.
             $total++;
         }
         return $total;
+    }
+
+    /**
+     * The sites root, the node every walk starts from. Without one there is no site
+     * to index, and a rebuild must not go on to swap an empty index live.
+     *
+     * @throws Exception
+     */
+    private function sitesRootNodeAggregateId(ContentGraphInterface $contentGraph, ContentRepositoryId $contentRepositoryId, WorkspaceName $workspaceName): NodeAggregateId
+    {
+        $rootNodeAggregate = $contentGraph->findRootNodeAggregateByType(NodeTypeNameFactory::forSites());
+        if ($rootNodeAggregate === null) {
+            throw new Exception(sprintf(
+                'Workspace "%s" in content repository "%s" has no sites root node. Run ./flow cr:setup and import or create a site first.',
+                $workspaceName->value,
+                $contentRepositoryId->value
+            ), 1764697202);
+        }
+        return $rootNodeAggregate->nodeAggregateId;
     }
 
     /**
@@ -227,10 +248,20 @@ final class WorkspaceIndexer
         $contentRepository = $this->contentRepositoryRegistry->get($contentRepositoryId);
         $contentGraph = $contentRepository->getContentGraph($workspaceName);
 
-        $rootNodeAggregate = $contentGraph->findRootNodeAggregateByType(NodeTypeNameFactory::forSites());
+        $rootNodeAggregateId = $this->sitesRootNodeAggregateId($contentGraph, $contentRepositoryId, $workspaceName);
         $subgraph = $contentGraph->getSubgraph($dimensionSpacePoint, NodeIndexer::visibilityConstraints());
 
-        $rootNode = $subgraph->findNodeById($rootNodeAggregate->nodeAggregateId);
+        $rootNode = $subgraph->findNodeById($rootNodeAggregateId);
+        if ($rootNode === null) {
+            // A root node covers every dimension space point, so this means a broken
+            // projection. Failing keeps a rebuild from swapping an incomplete index live.
+            throw new Exception(sprintf(
+                'The sites root node is not visible in dimension %s of workspace "%s" in content repository "%s".',
+                $dimensionSpacePoint->toJson(),
+                $workspaceName->value,
+                $contentRepositoryId->value
+            ), 1764697201);
+        }
         $indexedNodes = 0;
 
         $this->nodeIndexer->indexSingleNode($rootNode, $skipRemoval, $targetIndexName);

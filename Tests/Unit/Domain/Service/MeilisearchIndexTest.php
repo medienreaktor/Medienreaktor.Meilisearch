@@ -87,6 +87,9 @@ class MeilisearchIndexTest extends TestCase
         return (array)json_decode((string)$request->getBody(), true);
     }
 
+    /**
+     * @param array<string, mixed> $settings
+     */
     private function indexWithSettings(array $settings): MeilisearchIndex
     {
         $index = $this->index('test');
@@ -99,6 +102,8 @@ class MeilisearchIndexTest extends TestCase
     /**
      * Queues what the server answers before a settings update: the index's stats,
      * then its current settings.
+     *
+     * @param array<string, mixed> $embedders
      */
     private function serverHolds(int $documentCount, array $embedders): void
     {
@@ -120,6 +125,8 @@ class MeilisearchIndexTest extends TestCase
 
     /**
      * The body of the settings update, which is the request whose content matters.
+     *
+     * @return array<string, mixed>
      */
     private function settingsUpdate(): array
     {

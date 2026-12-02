@@ -76,19 +76,19 @@ class MeilisearchIndex implements IndexInterface
 
     /**
      * @Flow\InjectConfiguration(path="client", package="Medienreaktor.Meilisearch")
-     * @var array
+     * @var array<string, mixed>
      */
     protected $clientSettings;
 
     /**
      * @Flow\InjectConfiguration(path="settings", package="Medienreaktor.Meilisearch")
-     * @var array
+     * @var array<string, mixed>
      */
     protected $indexSettings;
 
     /**
      * @Flow\InjectConfiguration(path="indexing", package="Medienreaktor.Meilisearch")
-     * @var array
+     * @var array<string, mixed>
      */
     protected $indexingSettings;
 
@@ -142,7 +142,8 @@ class MeilisearchIndex implements IndexInterface
     /**
      * Wait for a queued task and fail loudly if it did not succeed.
      *
-     * @param array $task Task payload as returned by the client
+     * @param array<string, mixed> $task Task payload as returned by the client
+     * @return array<string, mixed>
      * @throws Exception
      */
     protected function awaitTask(array $task): array
@@ -200,13 +201,16 @@ class MeilisearchIndex implements IndexInterface
             return [];
         }
 
-        $batchSize = (int)($this->indexingSettings['batchSize'] ?? 100);
         $copied = [];
         foreach ($filters as $label => $filter) {
-            if (!is_string($filter) || trim($filter) === '') {
+            if (!is_string($filter)) {
                 continue;
             }
-            $copied[$label] = $this->copyDocumentsByFilter($filter, $buildIndexName, $batchSize);
+            $filter = trim($filter);
+            if ($filter === '') {
+                continue;
+            }
+            $copied[$label] = $this->copyDocumentsByFilter($filter, $buildIndexName, $this->batchSize());
         }
         return $copied;
     }
@@ -216,6 +220,8 @@ class MeilisearchIndex implements IndexInterface
      * build index. Uses the documents endpoint rather than search, because
      * search paging is capped by maxTotalHits.
      *
+     * @param non-empty-string $filter
+     * @param positive-int $batchSize
      * @throws Exception
      */
     protected function copyDocumentsByFilter(string $filter, string $buildIndexName, int $batchSize): int
@@ -330,7 +336,7 @@ class MeilisearchIndex implements IndexInterface
     }
 
     /**
-     * @param array $documents Documents to add to the index
+     * @param array<array<string, mixed>> $documents Documents to add to the index
      * @param string|null $targetIndexName Write to this index instead of the live one (rebuild)
      * @return void
      * @throws TimeOutException
@@ -343,7 +349,7 @@ class MeilisearchIndex implements IndexInterface
     }
 
     /**
-     * @param array $documents Documents to delete from the index
+     * @param array<int|string> $documents Ids of the documents to delete from the index
      * @param string|null $targetIndexName Delete from this index instead of the live one
      * @return void
      */
@@ -441,6 +447,9 @@ class MeilisearchIndex implements IndexInterface
         return $task;
     }
 
+    /**
+     * @return positive-int
+     */
     protected function batchSize(): int
     {
         return max(1, (int)($this->indexingSettings['batchSize'] ?? self::DEFAULT_BATCH_SIZE));
@@ -490,7 +499,7 @@ class MeilisearchIndex implements IndexInterface
      * Returns an index entry by identifier or NULL if it doesn't exist.
      *
      * @param string $identifier
-     * @return array|FALSE
+     * @return array<string, mixed>|false
      */
     public function findOneByIdentifier(string $identifier)
     {
@@ -507,10 +516,10 @@ class MeilisearchIndex implements IndexInterface
     }
 
     /**
-     * Returns all index identifiers by identifier or NULL if it doesn't exist.
+     * Returns the ids of all documents of a node aggregate, in every dimension.
      *
      * @param string $identifier
-     * @return array|FALSE
+     * @return list<string>
      */
     public function findAllIdentifiersByIdentifier(string $identifier)
     {
@@ -583,8 +592,8 @@ class MeilisearchIndex implements IndexInterface
      * to be asked for through the `indexing.allowReembedding` setting or
      * allowReembedding().
      *
-     * @param array $settings
-     * @return array
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
      */
     protected function withoutReembeddingChanges(array $settings): array
     {
@@ -665,7 +674,7 @@ class MeilisearchIndex implements IndexInterface
      * Performs a search.
      *
      * @param string $query
-     * @param array $parameters
+     * @param array<string, mixed> $parameters
      * @return SearchResult
      */
     public function search(string $query, array $parameters): SearchResult

@@ -48,12 +48,18 @@ final class RecordingIndex implements IndexInterface
     {
     }
 
+    /**
+     * @param array<array<string, mixed>> $documents
+     */
     public function addDocuments(array $documents, ?string $targetIndexName = null): void
     {
         $this->calls[] = ['addDocuments', $documents, $targetIndexName];
         $this->failIfAsked();
     }
 
+    /**
+     * @param array<int|string> $documents
+     */
     public function deleteDocuments(array $documents, ?string $targetIndexName = null): void
     {
         $this->calls[] = ['deleteDocuments', $documents, $targetIndexName];
@@ -94,6 +100,9 @@ final class RecordingIndex implements IndexInterface
         return 'recording';
     }
 
+    /**
+     * @param array<string, mixed> $parameters
+     */
     public function search(string $query, array $parameters): SearchResult
     {
         throw new \LogicException('Searching is not part of what this double stands in for.', 1787000201);

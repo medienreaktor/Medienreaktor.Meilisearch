@@ -7,6 +7,7 @@ namespace Medienreaktor\Meilisearch\Search;
 use Medienreaktor\Meilisearch\Domain\Service\DimensionsService;
 use Medienreaktor\Meilisearch\Domain\Service\IndexInterface;
 use Medienreaktor\Meilisearch\Domain\Service\IndexPathService;
+use Medienreaktor\Meilisearch\Exception;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Node;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Search\Search\QueryBuilderInterface;
@@ -50,7 +51,9 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
     protected $query = '';
 
     /**
-     * @var array
+     * Meilisearch search parameters, see https://www.meilisearch.com/docs/reference/api/search
+     *
+     * @var array<string, mixed>
      */
     protected $parameters = [];
 
@@ -154,7 +157,7 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
     /**
      * Match multiple given node properties
      *
-     * @param array $propertyNameValuePairs
+     * @param array<string, string|int|float> $propertyNameValuePairs
      * @return QueryBuilderInterface
      */
     public function exactMatchMultiple(array $propertyNameValuePairs): QueryBuilderInterface
@@ -169,7 +172,7 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
      * Match the search word against the fulltext index
      *
      * @param string $searchWord
-     * @param array $options
+     * @param array<string, mixed> $options
      * @return QueryBuilderInterface
      */
     public function fulltext(string $searchWord, array $options = []): QueryBuilderInterface
@@ -221,8 +224,8 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
     /**
      * Select attributes to highlight
      *
-     * @param array $attributes
-     * @param array $highlightTags
+     * @param list<string> $attributes
+     * @param array{0: string, 1: string} $highlightTags
      * @return QueryBuilderInterface
      */
     public function highlight(array $attributes, array $highlightTags = ['<em>', '</em>']): QueryBuilderInterface
@@ -305,6 +308,8 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
     {
         $results = $this->indexClient->search($this->query, $this->parameters);
         $hits = [];
+        // A hit is a JSON object; the client declares only that it is an array.
+        /** @var array<string, mixed> $hit */
         foreach ($results->getHits() as $hit) {
             if (self::isAssetHit($hit)) {
                 $hits[(string)($hit['__uri'] ?? $hit['id'] ?? count($hits))] = $hit;
@@ -330,6 +335,8 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
         $results = $this->indexClient->search($this->query, $this->parameters);
 
         $hits = [];
+        // A hit is a JSON object; the client declares only that it is an array.
+        /** @var array<string, mixed> $hit */
         foreach ($results->getHits() as $hit) {
             $hits[(string)($hit['id'] ?? count($hits))] = $hit;
         }
@@ -383,7 +390,7 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
     public function count(): int
     {
         $results = $this->indexClient->search($this->query, $this->parameters);
-        return $results->getEstimatedTotalHits();
+        return $results->getEstimatedTotalHits() ?? throw $this->paginationMismatch('count()', 'paged', 'totalHits()');
     }
 
     /**
@@ -394,7 +401,7 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
     public function totalPages(): int
     {
         $results = $this->indexClient->search($this->query, $this->parameters);
-        return $results->getTotalPages();
+        return $results->getTotalPages() ?? throw $this->paginationMismatch('totalPages()', 'not paged', 'count()');
     }
 
     /**
@@ -405,14 +412,30 @@ class MeilisearchQueryBuilder implements QueryBuilderInterface, ProtectedContext
     public function totalHits(): int
     {
         $results = $this->indexClient->search($this->query, $this->parameters);
-        return $results->getTotalHits();
+        return $results->getTotalHits() ?? throw $this->paginationMismatch('totalHits()', 'not paged', 'count()');
+    }
+
+    /**
+     * Meilisearch answers either the estimated total of an offset/limit search or the
+     * exact totals of a page/hitsPerPage search, never both, so each count works in
+     * one of the two modes only.
+     */
+    protected function paginationMismatch(string $method, string $mode, string $alternative): Exception
+    {
+        return new Exception(sprintf(
+            '%s has no answer when the query is %s; use %s instead, or %s page() and hitsPerPage().',
+            $method,
+            $mode,
+            $alternative,
+            $mode === 'paged' ? 'leave out' : 'set'
+        ), 1764697203);
     }
 
     /**
      * Get facet distribution for given facets.
      *
-     * @param array $facets
-     * @return array
+     * @param list<string> $facets
+     * @return array<string, array<string, int>> Per facet, the number of hits per value
      */
     public function facets(array $facets): array
     {

@@ -1,10 +1,11 @@
 parameters:
-    level: 5
+    level: 8
     paths:
         - Classes
         - Tests
-    # The package declares php ^8.2 — the floor neos/flow ^9 and
-    # neos/content-repository-search ^5 both impose — so analyse against that
-    # rather than the interpreter in use, or 8.3-only syntax passes locally and
-    # breaks the oldest supported target.
+    # The second place the PHP floor is pinned, beside require.php ^8.2 in
+    # composer.json; change both together. CI would not need it, since the lint
+    # job runs on the floor. It is for local runs: the package is developed in
+    # a project's DistributionPackages.local, inside that project's DDEV, on the
+    # project's PHP - and must still be analysed against its own oldest target.
     phpVersion: 80200

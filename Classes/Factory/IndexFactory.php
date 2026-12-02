@@ -19,7 +19,7 @@ class IndexFactory
     protected $objectManager;
 
     /**
-     * @var array
+     * @var array<string, IndexInterface>
      */
     protected $searchIndexInstances = [];
 
