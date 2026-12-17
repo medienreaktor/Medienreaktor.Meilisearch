@@ -6,9 +6,11 @@ namespace Medienreaktor\Meilisearch\Tests\Unit\Indexer;
 
 use Medienreaktor\Meilisearch\Exception;
 use Medienreaktor\Meilisearch\Indexer\NodeIndexer;
+use Medienreaktor\Meilisearch\Tests\Unit\Fixtures\RecordingIndex;
 use Neos\ContentRepository\Domain\Model\Node;
 use Neos\ContentRepository\Domain\Model\NodeInterface;
 use Neos\ContentRepository\Domain\Projection\Content\TraversableNodeInterface;
+use Neos\Flow\ObjectManagement\DependencyInjection\DependencyProxy;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -60,5 +62,29 @@ class NodeIndexerTest extends TestCase
         $this->expectExceptionMessageMatches('/got NULL\.$/');
 
         $this->nodeIndexer->requireTraversable(null);
+    }
+
+    /**
+     * Flow injects the client as a proxy that builds it on first use. An indexer that is
+     * never used must not build it, because a server without a configured index cannot.
+     */
+    public function testTheIndexClientIsBuiltWhenItIsAskedFor(): void
+    {
+        $index = new RecordingIndex();
+        $built = 0;
+        $proxy = new DependencyProxy(RecordingIndex::class, static function () use ($index, &$built): RecordingIndex {
+            $built++;
+
+            return $index;
+        });
+        $property = new \ReflectionProperty(NodeIndexer::class, 'indexClient');
+        $property->setAccessible(true);
+        $property->setValue($this->nodeIndexer, $proxy);
+
+        $this->nodeIndexer->flush();
+        self::assertSame(0, $built);
+
+        self::assertSame($index, $this->nodeIndexer->getIndexClient());
+        self::assertSame(1, $built);
     }
 }

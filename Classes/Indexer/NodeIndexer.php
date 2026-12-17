@@ -17,6 +17,7 @@ use Neos\ContentRepository\Exception\NodeException;
 use Neos\ContentRepository\Search\Indexer\AbstractNodeIndexer;
 use Neos\ContentRepository\Search\Indexer\BulkNodeIndexerInterface;
 use Neos\Flow\Annotations as Flow;
+use Neos\Flow\ObjectManagement\DependencyInjection\DependencyProxy;
 
 /**
  * Indexer for Content Repository Nodes.
@@ -133,6 +134,11 @@ class NodeIndexer extends AbstractNodeIndexer implements BulkNodeIndexerInterfac
      */
     public function getIndexClient(): IndexInterface
     {
+        // Flow replaces the proxy only on its first method call, and it is no IndexInterface.
+        if ($this->indexClient instanceof DependencyProxy) {
+            $this->indexClient = $this->indexClient->_activateDependency();
+        }
+
         return $this->indexClient;
     }
 
