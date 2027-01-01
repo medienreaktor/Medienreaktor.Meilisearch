@@ -212,7 +212,7 @@ jobs:
       # Flow's proxy building and PHPStan on a Neos install both outgrow PHP's
       # default 128M.
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ needs.detect.outputs.floor }}
           extensions: ${{ needs.detect.outputs.extensions }}
@@ -263,7 +263,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: ${{ needs.detect.outputs.extensions }}
@@ -325,7 +325,7 @@ jobs:
           path: package
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ needs.detect.outputs.newest }}
           extensions: ${{ needs.detect.outputs.extensions }}
@@ -434,7 +434,7 @@ jobs:
           path: package
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ env.BEHAT_PHP }}
           extensions: ${{ needs.detect.outputs.extensions }}
